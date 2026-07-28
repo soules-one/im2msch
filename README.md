@@ -10,6 +10,8 @@ There is no validation checks for sizes of schematics so be aware it might not b
 `im2msch filename schematic_name width height [area] --palette-step [value] --palette-size [value]
 `
 
+If width and height are set to 80x80 or 176x176 schematic will use logic display and large logic display instead of tiles.
+
 After generation you will find preview image, processors programs, binary schematic and txt string in .schem.txt file that you can import in game.
 
 ##### flags and area are optional and used for schematic optimisation
@@ -39,7 +41,8 @@ Schematic also have switch that can start image regeneration.
 - display border calculation is not implemented
 - on map with lots of processors some draw operation can be omitted, so you may need to press switch to build image properly. As far as I concerned, it is not fixable due to a way my algorithm builds image. Drawing image several times may still be ineffective and taking more time for image to draw.
 
-## Road Map
+## Features to implement
+- greedy compression algorithms (slow and not totally accurate but may reduce image build speed and command count).
 - gif support
 - different processors placements and display blocks
 - different processors setups (like one processor and memory blocks)
