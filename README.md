@@ -7,7 +7,7 @@ As of now, png and jpeg are supported.
 
 There is no validation checks for sizes of schematics so be aware it might not be correct
 
-`im2msch filename schematic_name width height [area] --palette-step [value] --palette-size [value]
+`im2msch filename schematic_name width height [area] --palette-step=[value] --palette-size=[value] --tolerance=[value]
 `
 
 If width and height are set to 80x80 or 176x176 schematic will use logic display and large logic display instead of tiles.
