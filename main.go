@@ -18,7 +18,7 @@ func main() {
 	if len(os.Args) < 5 {
 		fmt.Fprintf(
 			os.Stderr,
-			"usage: %s input output width height [minArea] [-i|--interactive] [--palette-step=N] [--palette-size=N]\n",
+			"usage: %s input output width height [minArea] [-i|--interactive] [--palette-step=N] [--palette-size=N] [--tolerance=N]\n",
 			os.Args[0],
 		)
 		os.Exit(1)
@@ -63,6 +63,15 @@ func main() {
 				v = 0
 			}
 			common.PaletteSize = v
+		case strings.HasPrefix(arg, "--tolerance="):
+			v, err := strconv.Atoi(strings.TrimPrefix(arg, "--tolerance="))
+			if err != nil {
+				panic(fmt.Errorf("invalid tolerance: %s", arg))
+			}
+			if v < 0 {
+				v = 0
+			}
+			common.ColorToleranceSq = v * v
 
 		default:
 			v, err := strconv.Atoi(arg)

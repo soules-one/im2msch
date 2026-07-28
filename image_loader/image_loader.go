@@ -18,7 +18,6 @@ func BuildTopPalette(img [][]common.Pixel, maxColors int) []common.Pixel {
 	}
 
 	counts := make(map[common.Pixel]int)
-
 	for y := range img {
 		for x := range img[y] {
 			counts[img[y][x]]++
@@ -27,26 +26,69 @@ func BuildTopPalette(img [][]common.Pixel, maxColors int) []common.Pixel {
 
 	items := make([]common.ColorCount, 0, len(counts))
 	for p, c := range counts {
-		items = append(items, common.ColorCount{
-			P: p,
-			C: c,
-		})
+		items = append(items, common.ColorCount{P: p, C: c})
+	}
+
+	if len(items) <= maxColors {
+		palette := make([]common.Pixel, 0, len(items))
+		for _, item := range items {
+			palette = append(palette, item.P)
+		}
+		return palette
 	}
 
 	sort.Slice(items, func(i, j int) bool {
 		return items[i].C > items[j].C
 	})
-
-	if maxColors > len(items) {
-		maxColors = len(items)
-	}
-
-	palette := make([]common.Pixel, 0, maxColors)
+	centroids := make([]common.Pixel, maxColors)
 	for i := 0; i < maxColors; i++ {
-		palette = append(palette, items[i].P)
+		centroids[i] = items[i].P
 	}
 
-	return palette
+	for iter := 0; iter < 10; iter++ {
+		sums := make([][4]int, maxColors)
+		clusterCounts := make([]int, maxColors)
+
+		for p, count := range counts {
+			bestIdx := 0
+			bestDist := common.ColorDistanceSq(p, centroids[0])
+			for i := 1; i < maxColors; i++ {
+				d := common.ColorDistanceSq(p, centroids[i])
+				if d < bestDist {
+					bestDist = d
+					bestIdx = i
+				}
+			}
+			sums[bestIdx][0] += int(p[0]) * count
+			sums[bestIdx][1] += int(p[1]) * count
+			sums[bestIdx][2] += int(p[2]) * count
+			sums[bestIdx][3] += int(p[3]) * count
+			clusterCounts[bestIdx] += count
+		}
+
+		changed := false
+		for i := 0; i < maxColors; i++ {
+			if clusterCounts[i] == 0 {
+				continue
+			}
+			newP := common.Pixel{
+				uint8(sums[i][0] / clusterCounts[i]),
+				uint8(sums[i][1] / clusterCounts[i]),
+				uint8(sums[i][2] / clusterCounts[i]),
+				uint8(sums[i][3] / clusterCounts[i]),
+			}
+			if !newP.IsEqual(centroids[i]) {
+				centroids[i] = newP
+				changed = true
+			}
+		}
+
+		if !changed {
+			break
+		}
+	}
+
+	return centroids
 }
 
 func NearestColor(p common.Pixel, palette []common.Pixel) common.Pixel {
@@ -102,7 +144,7 @@ func LoadAsRGBA(filePath string, w, h int) ([][]common.Pixel, error) {
 	if err != nil {
 		return nil, err
 	}
-	fmt.Println("Формат:", format)
+	fmt.Println("Format:", format)
 
 	rgba := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.CatmullRom.Scale(rgba, rgba.Bounds(), img, img.Bounds(), draw.Over, nil)
@@ -115,11 +157,17 @@ func LoadAsRGBA(filePath string, w, h int) ([][]common.Pixel, error) {
 		res[y] = make([]common.Pixel, width)
 		for x := 0; x < width; x++ {
 			idx := y*rgba.Stride + x*4
-			res[y][x] = common.Pixel{
-				rgba.Pix[idx],
-				rgba.Pix[idx+1],
-				rgba.Pix[idx+2],
-				rgba.Pix[idx+3],
+			r := rgba.Pix[idx]
+			g := rgba.Pix[idx+1]
+			b := rgba.Pix[idx+2]
+			a := rgba.Pix[idx+3]
+
+			if a == 0 {
+				// fully trasparent pixel is changed to black
+				res[y][x] = common.Pixel{0, 0, 0, 255}
+			} else {
+				// semi transparent pixel losses transparency (A:255)
+				res[y][x] = common.Pixel{r, g, b, 255}
 			}
 
 			if common.PaletteStep > 1 {

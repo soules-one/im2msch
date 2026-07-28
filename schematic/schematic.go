@@ -139,7 +139,6 @@ func BuildSchematicMSCH(programs [][]string, name string, imageW, imageH int) ([
 
 	displayTilesX := CeilDiv(imageW, common.DisplayTilePixels)
 	displayTilesY := CeilDiv(imageH, common.DisplayTilePixels)
-
 	if displayTilesX < 1 {
 		displayTilesX = 1
 	}
@@ -147,49 +146,39 @@ func BuildSchematicMSCH(programs [][]string, name string, imageW, imageH int) ([
 		displayTilesY = 1
 	}
 
-	// Процессоры строго под дисплеем:
-	// ширина блока процессоров равна ширине дисплея.
+	isHugeDisplay := (imageH == 80 && imageW == 80) || (imageH == 176 && imageW == 176)
+
 	procCols := displayTilesX
-	if procCols < 1 {
-		procCols = 1
-	}
-
-	procRows := 0
-	if len(programs) > 0 {
-		procRows = CeilDiv(len(programs), procCols)
-	}
-
-	// Минимум 2 клетки по ширине, чтобы было куда поставить
-	// switch и message рядом, даже если дисплей 1xN.
 	layoutWidth := displayTilesX
 	if layoutWidth < 2 {
 		layoutWidth = 2
+		procCols = 2
 	}
 
-	// Дисплей по центру layout-а.
 	displayX := (layoutWidth - displayTilesX) / 2
 
-	// Процессоры начинаются строго под дисплеем.
-	procStartX := displayX
+	totalProcs := len(programs)
+	procRows := 0
+	if totalProcs > 0 {
+		procRows = CeilDiv(totalProcs, procCols)
+	}
 
-	// 0              -> switch/message
-	// 1..procRows    -> процессоры
+	centerStart := (layoutWidth - 2) / 2
+	switchX := displayX + centerStart
+	messageX := displayX + centerStart + 1
+
+	lastRowProcs := totalProcs % procCols
+
+	canEmbed := lastRowProcs > 0 && lastRowProcs <= centerStart
+
 	controlY := 0
 	procStartY := 1
+
+	if canEmbed {
+		procStartY = 0
+	}
+
 	displayY := procStartY + procRows
-
-	anchorX := displayX + (displayTilesX-1)/2
-	//anchorY := displayY
-
-	switchX := anchorX
-
-	messageX := switchX + 1
-	if messageX >= layoutWidth {
-		messageX = switchX - 1
-	}
-	if messageX < 0 || messageX == switchX {
-		messageX = switchX
-	}
 
 	width := layoutWidth
 	height := displayY + displayTilesY
@@ -200,16 +189,12 @@ func BuildSchematicMSCH(programs [][]string, name string, imageW, imageH int) ([
 	payload.U16(uint16(height))
 
 	payload.U8(4)
-
 	payload.UTF("name")
 	payload.UTF(name)
-
 	payload.UTF("contentMap")
 	payload.UTF("{}")
-
 	payload.UTF("description")
 	payload.UTF("Generated image renderer")
-
 	payload.UTF("labels")
 	payload.UTF("[]")
 
@@ -220,52 +205,51 @@ func BuildSchematicMSCH(programs [][]string, name string, imageW, imageH int) ([
 	payload.UTF("message")
 
 	displayTileCount := displayTilesX * displayTilesY
-	tileCount := 1 + 1 + displayTileCount + len(programs)
+	if isHugeDisplay {
+		displayTileCount = 1
+	}
 
-	// 1. display grid FIRST
-	if (imageH == 80 && imageW == 80) || (imageH == 176 && imageW == 176) {
-		tileCount := 1 + 1 + 1 + len(programs)
-		payload.I32(int32(tileCount))
-		if imageH == 80 {
-			WriteTile(&payload, blockDisplay, displayX+1, displayY+1, func() {
-				WriteObjectNil(&payload)
-			})
-		} else {
-			WriteTile(&payload, blockDisplay, displayX+2, displayY+2, func() {
-				WriteObjectNil(&payload)
-			})
+	tileCount := 2 + totalProcs + displayTileCount
+	payload.I32(int32(tileCount))
+
+	// 1. Display
+	if isHugeDisplay {
+		dx := displayX + 1
+		dy := displayY + 1
+		if imageH == 176 {
+			dx = displayX + 2
+			dy = displayY + 2
 		}
+		WriteTile(&payload, blockDisplay, dx, dy, func() {
+			WriteObjectNil(&payload)
+		})
 	} else {
-		payload.I32(int32(tileCount))
 		for dx := 0; dx < displayTilesX; dx++ {
 			for dy := 0; dy < displayTilesY; dy++ {
-				x := displayX + dx
-				y := displayY + dy
-
-				WriteTile(&payload, blockDisplay, x, y, func() {
+				WriteTile(&payload, blockDisplay, displayX+dx, displayY+dy, func() {
 					WriteObjectNil(&payload)
 				})
 			}
 		}
 	}
 
-	// 2. switch
+	// 2. Switch
 	WriteTile(&payload, blockSwitch, switchX, controlY, func() {
 		WriteObjectBool(&payload, true)
 	})
 
-	// 3. message
+	// 3. Message
 	WriteTile(&payload, blockMessage, messageX, controlY, func() {
 		WriteObjectString(&payload, "Press button to rebuild image.\nBuilt using github.com/soules-one/im2msch")
 	})
 
-	// 4. processors LAST
+	// 4. Processors
 	for i, program := range programs {
 		col := i % procCols
 		row := i / procCols
 
-		px := procStartX + col
-		py := procStartY + row
+		px := displayX + col
+		py := procStartY + (procRows - 1 - row)
 
 		code := strings.Join(program, "\n")
 		if !strings.HasSuffix(code, "\n") {

@@ -70,7 +70,7 @@ func (n *Node) BuildTree(img [][]common.Pixel) {
 
 	for i := 0; i < 4; i++ {
 		n.Children[i].BuildTree(img)
-		same = same && n.Children[i].IsLeaf && n.Children[i].P.IsEqual(n.P)
+		same = same && n.Children[i].IsLeaf && n.Children[i].P.IsSimilar(n.P, common.ColorToleranceSq)
 		n.Size += n.Children[i].Size
 	}
 

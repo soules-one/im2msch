@@ -141,15 +141,17 @@ func BuildProgramLines(programIndex int, chunks []ProgramChunk) []string {
 	}
 
 	lines = append(lines, "drawflush display1")
+	lines = append(lines, "wait 0")
 	lines = append(lines, "sensor result switch1 @enabled")
 
 	// 0            sensor flag
 	// 1            jump display1 null
 	// 2..bodyLen+1 body
 	// bodyLen+2    drawflush
-	// bodyLen+3    sensor result
-	// bodyLen+4    jump wait
-	// bodyLen+5    end
+	// bodyLen+3    wait 0
+	// bodyLen+4    sensor result
+	// bodyLen+5    jump wait
+	// bodyLen+6    end
 	waitLine := bodyLen + 3
 
 	lines = append(lines, fmt.Sprintf("jump %d strictEqual result flag", waitLine))

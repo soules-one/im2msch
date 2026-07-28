@@ -259,18 +259,88 @@ func FlattenRanks(r map[int][]*DrawNode) []*DrawNode {
 	return res
 }
 
+func getLeaves(n *quadtree.Node, leaves *[]*quadtree.Node) {
+	if n == nil {
+		return
+	}
+	if n.IsLeaf {
+		*leaves = append(*leaves, n)
+		return
+	}
+	for i := 0; i < 4; i++ {
+		getLeaves(n.Children[i], leaves)
+	}
+}
+
+func BuildSchemeA(part []*quadtree.Node) []*DrawNode {
+	ranks := NodesToDrawNodes(part)
+	OptimizeRankMap(ranks)
+	return FlattenRanks(ranks)
+}
+
+func BuildSchemeB(part []*quadtree.Node) []*DrawNode {
+	ranks := make(map[int][]*DrawNode)
+	var allLeaves []*DrawNode
+
+	for _, root := range part {
+		if root == nil {
+			continue
+		}
+		var leaves []*quadtree.Node
+		getLeaves(root, &leaves)
+
+		areas := make(map[common.Pixel]int)
+		for _, l := range leaves {
+			areas[l.P] += l.W * l.H
+		}
+
+		var bgCol common.Pixel
+		maxArea := -1
+		for col, area := range areas {
+			if area > maxArea {
+				maxArea = area
+				bgCol = col
+			}
+		}
+
+		ranks[0] = append(ranks[0], &DrawNode{
+			X: root.X, Y: root.Y, W: root.W, H: root.H,
+			P: bgCol, Rank: 0,
+		})
+
+		for _, l := range leaves {
+			if !l.P.IsEqual(bgCol) {
+				allLeaves = append(allLeaves, &DrawNode{
+					X: l.X, Y: l.Y, W: l.W, H: l.H,
+					P: l.P, Rank: 1,
+				})
+			}
+		}
+	}
+
+	ranks[1] = allLeaves
+
+	OptimizeRankMap(ranks)
+
+	return FlattenRanks(ranks)
+}
+
 func BuildDrawParts(root *quadtree.Node) [][]*DrawNode {
 	nodeParts := quadtree.SpiltTree(root)
-
 	res := make([][]*DrawNode, 0, len(nodeParts))
 
 	for _, part := range nodeParts {
-		ranks := NodesToDrawNodes(part)
-		OptimizeRankMap(ranks)
-		drawNodes := FlattenRanks(ranks)
+		drawNodesA := BuildSchemeA(part)
+		drawNodesB := BuildSchemeB(part)
 
-		if len(drawNodes) > 0 {
-			res = append(res, drawNodes)
+		if len(drawNodesA) == 0 && len(drawNodesB) == 0 {
+			continue
+		}
+
+		if len(drawNodesB) < len(drawNodesA) {
+			res = append(res, drawNodesB)
+		} else {
+			res = append(res, drawNodesA)
 		}
 	}
 

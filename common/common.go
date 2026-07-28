@@ -45,3 +45,12 @@ type ColorCount struct {
 	P Pixel
 	C int
 }
+
+var ColorToleranceSq = 0
+
+func (p Pixel) IsSimilar(t Pixel, tolSq int) bool {
+	if tolSq <= 0 {
+		return p.IsEqual(t)
+	}
+	return ColorDistanceSq(p, t) <= tolSq
+}
